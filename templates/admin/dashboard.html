@@ -195,6 +195,16 @@
                 <span class="action-arrow">→</span>
             </a>
 
+            <!-- 🔑 НОВАЯ КАРТОЧКА: Смена пароля -->
+            <a href="{{ url_for('admin.change_password') }}" class="action-card">
+                <div class="action-icon">🔑</div>
+                <div class="action-info">
+                    <h3>Parolni o'zgartirish</h3>
+                    <p>Admin parolini yangilang</p>
+                </div>
+                <span class="action-arrow">→</span>
+            </a>
+
             <a href="{{ url_for('admin.logout') }}" class="action-card logout">
                 <div class="action-icon">🚪</div>
                 <div class="action-info">
