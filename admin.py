@@ -866,7 +866,6 @@ def edit_category_ajax():
     return redirect(url_for('admin.categories'))
 
 
-
 # ============================================================
 # СМЕНА ПАРОЛЯ АДМИНИСТРАТОРА
 # ============================================================
@@ -891,9 +890,14 @@ def change_password():
             flash("Parol kamida 8 belgidan iborat bo'lishi kerak", 'danger')
             return redirect(url_for('admin.change_password'))
 
-        current_user.password_hash = generate_password_hash(new)
-        db.session.commit()
-        flash("✅ Parol muvaffaqiyatli o'zgartirildi", 'success')
-        return redirect(url_for('admin.dashboard'))
+        try:
+            current_user.password_hash = generate_password_hash(new)
+            db.session.commit()
+            flash("✅ Parol muvaffaqiyatli o'zgartirildi", 'success')
+            return redirect(url_for('admin.dashboard'))
+        except Exception as e:
+            db.session.rollback()
+            flash(f"❌ Baza bilan xatolik: {str(e)}", 'danger')
+            return redirect(url_for('admin.change_password'))
 
     return render_template('admin/change_password.html')
