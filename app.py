@@ -31,8 +31,8 @@ app.register_blueprint(admin_bp)
 
 # СОЗДАНИЕ ТАБЛИЦ С ЗАЩИТОЙ ОТ ОШИБОК
 with app.app_context():
-    db.create_all()
     try:
+        db.create_all()
         create_admin()
         print("✅ Admin check completed")
     except Exception as e:
@@ -43,10 +43,6 @@ with app.app_context():
 # АВТООПРЕДЕЛЕНИЕ ИМЕНИ DATETIME-ПОЛЯ В МОДЕЛЯХ
 # ============================================================
 def _find_date_field(model, preferred_names):
-    """
-    Возвращает имя первого найденного datetime-поля в модели.
-    Приоритет — по списку preferred_names, иначе — любая колонка с 'datetime'.
-    """
     for name in preferred_names:
         if hasattr(model, name):
             return name
@@ -57,11 +53,11 @@ def _find_date_field(model, preferred_names):
 
 
 # ============================================================
-# ОТСЛЕЖИВАНИЕ ПОСЕЩЕНИЙ (с автопоиском полей)
+# ОТСЛЕЖИВАНИЕ ПОСЕЩЕНИЙ (Безопасная версия для Vercel)
 # ============================================================
 @app.before_request
 def track_visit():
-    """Отслеживание посещений с автопоиском полей в моделях"""
+    """Отслеживание посещений. На Vercel запись заблокирована, поэтому оборачиваем в try/except."""
     if (request.path.startswith('/static/') or
             request.path.startswith('/api/') or
             request.path.startswith('/admin/') or
@@ -75,12 +71,10 @@ def track_visit():
 
         user_agent = request.user_agent.string[:255] if request.user_agent.string else 'Unknown'
 
-        # Автопоиск полей
         visit_date_field = _find_date_field(Visit, ['timestamp', 'visited_at', 'created_at', 'visit_date', 'date', 'time'])
         user_last_field = _find_date_field(UserVisit, ['last_visit', 'last_seen', 'updated_at', 'last_activity', 'last_visited'])
         user_first_field = _find_date_field(UserVisit, ['first_visit', 'created_at', 'registered_at', 'first_seen'])
 
-        # 1. Записываем визит
         visit_data = {'ip_address': ip, 'user_agent': user_agent}
         if hasattr(Visit, 'path'):
             visit_data['path'] = request.path
@@ -89,7 +83,6 @@ def track_visit():
 
         db.session.add(Visit(**visit_data))
 
-        # 2. Обновляем/создаём уникального посетителя
         user_visit = UserVisit.query.filter_by(ip_address=ip).first()
         if user_visit:
             if user_last_field:
@@ -105,7 +98,7 @@ def track_visit():
         db.session.commit()
     except Exception as e:
         db.session.rollback()
-        print(f"⚠️ Ошибка при трекинге визита: {e}")
+        print(f"⚠️ Ошибка при трекинге визита (вероятно, readonly db): {e}")
 
 
 @app.route('/')
@@ -229,13 +222,9 @@ def random_word():
     return jsonify({'word': None})
 
 
-# ============================================================
-# ОБНОВЛЁННЫЙ API СТАТИСТИКИ (с автопоиском полей)
-# ============================================================
 @app.route('/api/stats')
 def get_stats():
     try:
-        # === СТАТИСТИКА СЛОВ ===
         total_records = Word.query.filter(Word.word.notlike('_category_placeholder_%')).count()
         unique_words = db.session.query(Word.word).distinct().filter(
             Word.word.notlike('_category_placeholder_%')).count()
@@ -250,15 +239,12 @@ def get_stats():
             {"name": "Sifat/ot shaklidagi terminlar", "count": 22}
         ]
 
-        # === СТАТИСТИКА ПОСЕЩЕНИЙ (автоопределение полей) ===
         visit_date_field = _find_date_field(Visit, ['timestamp', 'visited_at', 'created_at', 'visit_date', 'date', 'time'])
         user_last_field = _find_date_field(UserVisit, ['last_visit', 'last_seen', 'updated_at', 'last_activity', 'last_visited'])
         user_first_field = _find_date_field(UserVisit, ['first_visit', 'created_at', 'registered_at', 'first_seen'])
 
-        # 1. Всего уникальных
         total_visitors = UserVisit.query.count()
 
-        # 2. Сегодня (уникальные IP)
         today_start = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
         if visit_date_field:
             today_visitors = db.session.query(Visit.ip_address).filter(
@@ -267,7 +253,6 @@ def get_stats():
         else:
             today_visitors = 0
 
-        # 3. Активные за 24ч
         last_24h = datetime.utcnow() - timedelta(hours=24)
         if user_last_field:
             active_visitors = UserVisit.query.filter(
@@ -276,7 +261,6 @@ def get_stats():
         else:
             active_visitors = 0
 
-        # 4. Рост месяц/месяц
         first_day_this_month = datetime.utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         first_day_last_month = (first_day_this_month - timedelta(days=1)).replace(day=1)
 
@@ -326,7 +310,6 @@ def agriculture_stats():
 
     tab = request.args.get('tab', 'general')
 
-    # ========== DEHQONCHILIK (O'SIMLIKSHUNOSLIK) QUYI TARMOQLARI ==========
     if tab == 'agriculture':
         agriculture_sub_industries = {
             "Donchilik (gallachilik)": ["дон", "ғалла", "буғдой", "арпа", "шоли", "жувори", "маккажўхори", "don",
@@ -375,7 +358,6 @@ def agriculture_stats():
                                total=total,
                                active_tab='agriculture')
 
-    # ========== BOG'DORCHILIK QUYI TARMOQLARI ==========
     elif tab == 'gardening':
         gardening_sub_industries = {
             "Urug'li mevachilik (olma, nok, behi va boshqalar)": ["олма", "нок", "беҳи", "урғли", "olma", "nok",
@@ -421,7 +403,6 @@ def agriculture_stats():
                                total=total,
                                active_tab='gardening')
 
-    # ========== CHORVACHILIK QUYI TARMOQLARI ==========
     elif tab == 'livestock':
         livestock_sub_industries = {
             "Qoramolchilik": ["қорамол", "сигир", "буқа", "мол", "қорамолчилик", "sigir", "buqa", "g'unajin", "sog'in",
@@ -468,7 +449,6 @@ def agriculture_stats():
                                total=total,
                                active_tab='livestock')
 
-    # ========== SO'Z TURKUMLARI STATISTIKASI ==========
     elif tab == 'wordtypes':
         wordtypes_stats = [
             {"name": "Ot", "count": 4156, "percentage": 80.92},
@@ -487,7 +467,6 @@ def agriculture_stats():
                                total=5136,
                                active_tab='wordtypes')
 
-    # ========== TERMIN TURLARI (SO'Z TARKIBI) ==========
     elif tab == 'termtypes':
         termtypes_stats = [
             {"name": "Tub (sodda) so'zlar", "count": 2112, "percentage": 41.1},
@@ -503,7 +482,6 @@ def agriculture_stats():
                                total=5136,
                                active_tab='termtypes')
 
-    # ========== GIPERONIM GURUHLARI (SOHALAR) ==========
     elif tab == 'hyperonyms':
         hyperonym_stats = [
             {
@@ -533,7 +511,6 @@ def agriculture_stats():
                                total=5136,
                                active_tab='hyperonyms')
 
-    # ========== GIPONIM GURUHLARI (SOHAVIY GURUHLAR) ==========
     elif tab == 'hyponyms':
         hyponym_stats = [
             {"name": "🌿 O'simlikshunoslik va botanika (o'simlik turi, nav, daraxt, buta, gul, urug', morfologiya)",
@@ -557,7 +534,6 @@ def agriculture_stats():
                                total=5136,
                                active_tab='hyponyms')
 
-    # ========== HOLONIM GURUHLARI (BUTUN TUSHUNCHALAR) ==========
     elif tab == 'holonyms':
         holonym_stats = [
             {"name": "🧬 Biologik tizimlar (organizm, to'qima, hujayra, genetik tizim, fiziologik tizimlar)",
@@ -581,7 +557,6 @@ def agriculture_stats():
                                total=5136,
                                active_tab='holonyms')
 
-    # ========== MERONIM GURUHLARI (QISM TUSHUNCHALAR) ==========
     elif tab == 'meronyms':
         meronym_stats = [
             {
@@ -609,7 +584,6 @@ def agriculture_stats():
                                total=5136,
                                active_tab='meronyms')
 
-    # ========== SINONIM STATISTIKASI ==========
     elif tab == 'synonyms':
         synonym_stats = [
             {"name": "🔄 Sinonimi mavjud terminlar", "count": 3703, "percentage": 72.1},
@@ -621,7 +595,6 @@ def agriculture_stats():
                                total=5136,
                                active_tab='synonyms')
 
-    # ========== ANTONIM STATISTIKASI ==========
     elif tab == 'antonyms':
         antonym_stats = [
             {"name": "⚔️ Aniq antonimi mavjud (masalan: normal – buzilgan, madaniy – yovvoyi, sog'lom – kasal)",
@@ -635,7 +608,6 @@ def agriculture_stats():
                                total=5136,
                                active_tab='antonyms')
 
-    # ========== OMONIM STATISTIKASI ==========
     elif tab == 'homonyms':
         homonym_stats = [
             {"name": "🔤 Aniq omonim mavjud (bir xil shakl – semantik jihatdan bog'liq bo'lmagan turli ma'nolar)",
@@ -650,7 +622,6 @@ def agriculture_stats():
                                total=5136,
                                active_tab='homonyms')
 
-    # ========== OMONIMIYA MANBALARI ==========
     elif tab == 'homonym_sources':
         homonym_source_stats = [
             {"name": "📖 Umumiy til ma'nosi ↔ terminologik ma'no o'rtasidagi omonimiya", "count": 4, "percentage": 44.4},
@@ -667,7 +638,6 @@ def agriculture_stats():
                                total=9,
                                active_tab='homonym_sources')
 
-    # ========== PARONIM STATISTIKASI ==========
     elif tab == 'paronyms':
         paronym_stats = [
             {"name": "🎯 Aniq paronim juftligi mavjud (ma'nosi farq qiluvchi, lekin talaffuzi yaqin mustaqil terminlar)",
@@ -684,7 +654,6 @@ def agriculture_stats():
                                total=5136,
                                active_tab='paronyms')
 
-    # ========== OBUNACHILAR STATISTIKASI ==========
     elif tab == 'subscribers':
         from sqlalchemy import func
 
@@ -727,7 +696,6 @@ def agriculture_stats():
                                active_tab='subscribers',
                                subscribers=subscribers_data)
 
-    # ========== UMUMIY QISHLOQ XO'JALIGI YO'NALISHLARI ==========
     else:
         industries = {
             "O‘simlikshunoslik, dehqonchilik, agronomiya": [
@@ -927,7 +895,7 @@ def numberformat_filter(value):
 
 
 # ============================================================
-# API ПОДПИСКИ
+# API ПОДПИСКИ (С защитой от readonly базы)
 # ============================================================
 
 @app.route('/api/subscribe', methods=['POST'])
@@ -944,16 +912,11 @@ def api_subscribe():
 
         if existing:
             if existing.is_active:
-                return jsonify({'success': False,
-                                'error': "Bu email allaqachon obuna bo'lgan"}), 409
+                return jsonify({'success': False, 'error': "Bu email allaqachon obuna bo'lgan"}), 409
             existing.is_active = True
             existing.subscribed_at = datetime.utcnow()
             db.session.commit()
-            return jsonify({
-                'success': True,
-                'message': "Obuna qayta tiklandi!",
-                'count': Subscriber.query.filter_by(is_active=True).count()
-            })
+            return jsonify({'success': True, 'message': "Obuna qayta tiklandi!", 'count': Subscriber.query.filter_by(is_active=True).count()})
 
         sub = Subscriber(
             email=email,
@@ -964,26 +927,27 @@ def api_subscribe():
         db.session.add(sub)
         db.session.commit()
 
-        return jsonify({
-            'success': True,
-            'message': "Muvaffaqiyatli obuna bo'ldingiz!",
-            'count': Subscriber.query.filter_by(is_active=True).count()
-        })
+        return jsonify({'success': True, 'message': "Muvaffaqiyatli obuna bo'ldingiz!", 'count': Subscriber.query.filter_by(is_active=True).count()})
     except Exception as e:
         db.session.rollback()
-        return jsonify({'success': False, 'error': str(e)}), 500
+        print(f"⚠️ Ошибка подписки (readonly): {e}")
+        return jsonify({'success': False, 'error': "Serverda yozish imkoni yo'q (readonly database)"}), 500
 
 
 @app.route('/api/unsubscribe', methods=['POST'])
 def api_unsubscribe():
-    data = request.get_json(silent=True) or {}
-    email = (data.get('email') or '').strip().lower()
-    sub = Subscriber.query.filter_by(email=email, is_active=True).first()
-    if not sub:
-        return jsonify({'success': False, 'error': "Obuna topilmadi"}), 404
-    sub.is_active = False
-    db.session.commit()
-    return jsonify({'success': True, 'message': "Obunadan chiqdingiz"})
+    try:
+        data = request.get_json(silent=True) or {}
+        email = (data.get('email') or '').strip().lower()
+        sub = Subscriber.query.filter_by(email=email, is_active=True).first()
+        if not sub:
+            return jsonify({'success': False, 'error': "Obuna topilmadi"}), 404
+        sub.is_active = False
+        db.session.commit()
+        return jsonify({'success': True, 'message': "Obunadan chiqdingiz"})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': "Serverda yozish imkoni yo'q"}), 500
 
 
 @app.route('/api/subscribers/count')
