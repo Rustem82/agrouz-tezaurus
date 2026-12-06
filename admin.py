@@ -817,19 +817,28 @@ def api_words_search():
 
 
 def create_admin():
-    """Administrator yaratish (birinchi ishga tushirishda)"""
-    admin = User.query.filter_by(username='admin').first()
-    if not admin:
-        admin = User(
-            username='admin',
-            password_hash=generate_password_hash('admin123'),
-            is_admin=True
-        )
-        db.session.add(admin)
-        db.session.commit()
-        print('✅ Admin created: username=admin, password=admin123')
-    else:
-        print('✅ Admin already exists')
+    """Administrator yaratish va parolni doim admin123 ga majburiy o'rnatish"""
+    try:
+        admin = User.query.filter_by(username='admin').first()
+        if not admin:
+            admin = User(
+                username='admin',
+                password_hash=generate_password_hash('admin123'),
+                is_admin=True
+            )
+            db.session.add(admin)
+            db.session.commit()
+            print('✅ Admin created: username=admin, password=admin123')
+        else:
+            # Принудительно обновляем пароль (если база не Read-Only)
+            admin.password_hash = generate_password_hash('admin123')
+            db.session.commit()
+            print('✅ Admin password forced to: admin123')
+    except Exception as e:
+        db.session.rollback()
+        print(f"⚠️ Admin update skipped (Read-Only DB): {e}")
+        # Если база защищена от записи, Vercel просто пропустит обновление,
+        # но сайт продолжит работать, а вход останется по старому паролю из файла базы.
 
 
 @admin_bp.route('/categories/edit-ajax', methods=['POST'])
