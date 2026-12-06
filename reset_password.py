@@ -3,7 +3,11 @@ from models import User
 from werkzeug.security import generate_password_hash
 
 # 🔽 ВАШ НОВЫЙ ПАРОЛЬ
+<<<<<<< HEAD
 NEW_PASSWORD = 'Polkistul1980'
+=======
+NEW_PASSWORD = 'NoviyParol123!'
+>>>>>>> 388dcaebc858150ca35e036ec21fe9febeceeedd
 
 with app.app_context():
     user = User.query.filter_by(username='admin').first()
