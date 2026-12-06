@@ -864,3 +864,40 @@ def edit_category_ajax():
         flash(f'"{old_name}" kategoriyasi topilmadi', 'danger')
 
     return redirect(url_for('admin.categories'))
+
+
+# ============================================================
+# СМЕНА ПАРОЛЯ АДМИНИСТРАТОРА
+# ============================================================
+@admin_bp.route('/change-password', methods=['GET', 'POST'])
+@admin_required
+def change_password():
+    """Смена пароля текущего администратора"""
+    if request.method == 'POST':
+        old     = request.form.get('old_password', '')
+        new     = request.form.get('new_password', '')
+        confirm = request.form.get('confirm_password', '')
+
+        if not check_password_hash(current_user.password_hash, old):
+            flash("Eski parol noto'g'ri", 'danger')
+            return redirect(url_for('admin.change_password'))
+
+        if new != confirm:
+            flash("Yangi parollar mos kelmaydi", 'danger')
+            return redirect(url_for('admin.change_password'))
+
+        if len(new) < 8:
+            flash("Parol kamida 8 belgidan iborat bo'lishi kerak", 'danger')
+            return redirect(url_for('admin.change_password'))
+
+        try:
+            current_user.password_hash = generate_password_hash(new)
+            db.session.commit()
+            flash("✅ Parol muvaffaqiyatli o'zgartirildi", 'success')
+            return redirect(url_for('admin.dashboard'))
+        except Exception as e:
+            db.session.rollback()
+            flash(f"❌ Baza bilan xatolik: {str(e)}", 'danger')
+            return redirect(url_for('admin.change_password'))
+
+    return render_template('admin/change_password.html')
